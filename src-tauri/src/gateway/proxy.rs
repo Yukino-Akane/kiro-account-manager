@@ -3804,15 +3804,25 @@ fn stream_proxy_response(
             ResponseFormat::Anthropic => {
                 close_content_block(&tx, &mut text_block_index).await;
                 close_content_block(&tx, &mut thinking_block_index).await;
+                let mut usage_obj = serde_json::Map::new();
+                usage_obj.insert("input_tokens".to_string(), json!(aggregated.input_tokens));
+                usage_obj.insert("output_tokens".to_string(), json!(aggregated.output_tokens));
+                if let Some(cache_read) = aggregated.cache_read_input_tokens {
+                    usage_obj.insert("cache_read_input_tokens".to_string(), json!(cache_read));
+                }
+                if let Some(cache_creation) = aggregated.cache_creation_input_tokens {
+                    usage_obj.insert(
+                        "cache_creation_input_tokens".to_string(),
+                        json!(cache_creation),
+                    );
+                }
                 let finish = json!({
                     "type": "message_delta",
                     "delta": {
                         "stop_reason": if saw_tool_calls { "tool_use" } else { "end_turn" },
                         "stop_sequence": Value::Null
                     },
-                    "usage": {
-                        "output_tokens": output_tokens
-                    }
+                    "usage": Value::Object(usage_obj)
                 });
                 send_event(&tx, Some("message_delta"), &finish.to_string()).await;
                 send_event(&tx, Some("message_stop"), "{\"type\":\"message_stop\"}").await;
